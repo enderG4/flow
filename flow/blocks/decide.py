@@ -31,7 +31,7 @@ class DecideBlock(BlockSpec):
         return {"code": "def decide(ctx):\n    return \"error\""}
 
     def ports(self, node: Node | None) -> list[str]:
-        return list(node.ports) if node is not None else ["error"]
+        return list(node.ports) if node is not None else ["accept", "other", "error"]
 
     def validate(self, node: Node, env: BlockEnv) -> list[str]:
         errors: list[str] = []
