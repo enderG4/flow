@@ -3,3 +3,5 @@ __pycache__/
 .superpowers/
 *.pyc
 flows/*.json
+.tessdata/
+tessdata/
