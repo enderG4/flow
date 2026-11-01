@@ -1,0 +1,7 @@
+pytest
+numpy
+Pillow
+pytesseract
+PySide6
+evdev
+dbus-python
