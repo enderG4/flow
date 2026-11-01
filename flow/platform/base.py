@@ -1,0 +1,23 @@
+from typing import Protocol
+
+import numpy as np
+
+from flow.engine.graph import MonitorInfo
+from flow.regions.model import Region
+
+
+def crop_monitor(frame: np.ndarray, region: Region) -> np.ndarray:
+    return frame[region.y : region.bottom, region.x : region.right]
+
+
+class CaptureBackend(Protocol):
+    def monitor(self) -> MonitorInfo: ...
+    def grab(self, region: Region) -> np.ndarray: ...
+    def close(self) -> None: ...
+
+
+class InputBackend(Protocol):
+    def move(self, x: int, y: int, duration_ms: int = 0) -> None: ...
+    def click(self, x: int, y: int, button: str = "left") -> None: ...
+    def key(self, name: str) -> None: ...
+    def close(self) -> None: ...
