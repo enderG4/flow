@@ -5,6 +5,7 @@ from flow.blocks.base import BlockEnv, BlockSpec
 from flow.engine.context import ExecutionContext
 from flow.engine.errors import ConfigError, RunStopped
 from flow.engine.graph import Node
+from flow.platform.retry import grab_with_retry
 from flow.vision.ocr import OcrOptions, read
 
 
@@ -68,7 +69,7 @@ class WaitBlock(BlockSpec):
         while time.monotonic() < deadline:
             if env.stop_flag.is_set():
                 raise RunStopped()
-            img = env.capture.grab(region)
+            img = grab_with_retry(env.capture, region)
             text = read(img, opts)
             matched, groups = self._match(text, cfg)
             if matched:

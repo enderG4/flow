@@ -15,6 +15,7 @@ class NodeItem(QGraphicsItem):
         self.type = type
         self.ports = ports
         self.config: dict = {}
+        self.error = False
         self.setFlag(QGraphicsItem.ItemIsMovable, True)
         self.setFlag(QGraphicsItem.ItemIsSelectable, True)
         self.setFlag(QGraphicsItem.ItemSendsGeometryChanges, True)
@@ -27,7 +28,7 @@ class NodeItem(QGraphicsItem):
     def paint(self, painter, option, widget=None) -> None:
         rect = self.boundingRect()
         selected = self.isSelected()
-        border = theme.ACCENT if selected else theme.BORDER_STRONG
+        border = "#ff5c5c" if self.error else (theme.ACCENT if selected else theme.BORDER_STRONG)
         painter.setBrush(QBrush(QColor(theme.PANEL)))
         painter.setPen(QPen(QColor(border), 1))
         painter.drawRoundedRect(rect, 3, 3)

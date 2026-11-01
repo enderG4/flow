@@ -23,7 +23,7 @@ def make_gst_frame_supplier(node_id: int, fd: int) -> Callable[[], np.ndarray]:
     pipeline.set_state(Gst.State.PLAYING)
 
     def supplier() -> np.ndarray:
-        sample = sink.emit("pull-sample")
+        sample = sink.try_pull_sample(2 * Gst.SECOND)
         if sample is None:
             raise RuntimeError("no frame from pipewire")
         buf = sample.get_buffer()
@@ -42,9 +42,15 @@ def make_gst_frame_supplier(node_id: int, fd: int) -> Callable[[], np.ndarray]:
 
 
 class PortalCapture:
-    def __init__(self, frame_supplier: Callable[[], np.ndarray], monitor: MonitorInfo) -> None:
+    def __init__(
+        self,
+        frame_supplier: Callable[[], np.ndarray],
+        monitor: MonitorInfo,
+        rebuild: Callable[[], None] | None = None,
+    ) -> None:
         self.frame_supplier = frame_supplier
         self._monitor = monitor
+        self.rebuild = rebuild
 
     def monitor(self) -> MonitorInfo:
         return self._monitor
@@ -53,10 +59,13 @@ class PortalCapture:
         try:
             frame = self.frame_supplier()
         except Exception:
+            if self.rebuild is None:
+                raise
+            self.rebuild()
             frame = self.frame_supplier()
         return crop_monitor(frame, region)
 
     def close(self) -> None:
         pipeline = getattr(self.frame_supplier, "_pipeline", None)
         if pipeline is not None:
-            pipeline.set_state(pipeline.State.NULL)
+            pipeline.set_state(4)  # Gst.State.NULL, without importing Gst here

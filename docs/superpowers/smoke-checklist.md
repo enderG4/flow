@@ -16,7 +16,8 @@ parts that touch the live desktop.
 
 - [ ] `.venv/bin/python -m flow.main` opens the dark window with palette,
       canvas, inspector, and log.
-- [ ] Dragging a block from the palette places it on the canvas.
+- [ ] Clicking a block in the palette places it on the canvas.
+- [ ] Dragging from one node's port dot to another node creates a wire.
 - [ ] Selecting a block shows its config; editing values changes the block.
 - [ ] `Pick region` shows the consent dialog once; after approving, the drag
       overlay appears with a live screenshot.
@@ -29,13 +30,21 @@ parts that touch the live desktop.
 - [ ] Decide code:
       `def decide(ctx): return "accept" if "diamond" in ctx.text.lower() else "error"`.
 - [ ] Dry run: the log shows steps and the OCR text; **no cursor movement**.
+- [ ] With the flow stopped, the monitor panel updates with live OCR text.
 
 ## Live run
 
 - [ ] Focus the game during the 3-second countdown.
 - [ ] The run reads the region, decides, and clicks at the configured point.
 - [ ] Pressing `F12` stops the run immediately, even with the game focused.
-- [ ] The log records the final status and step count.
+- [ ] Pressing `Esc` (app focused) also stops, and `Ctrl+R` toggles the run.
+- [ ] The log records the final status and step count; a failing node turns red.
+- [ ] `F12` still works on a second run (the watcher is recreated per run).
+
+## Persistence
+
+- [ ] Change a block config, Save, reopen the flow: the change is present.
+- [ ] Open a flow saved on a different monitor size: a warning appears in the log.
 
 ## Failure paths
 

@@ -23,6 +23,7 @@ class RunController(QObject):
     step = Signal(str, str, str)
     log = Signal(str)
     finished = Signal(object)
+    error = Signal(str, str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -78,4 +79,7 @@ class RunController(QObject):
         if event == "step":
             self._worker.step.emit(data.get("node_id", ""), str(data.get("port", "")), data.get("text", ""))
         elif event == "error":
-            self._worker.logline.emit(f"error at {data.get('node_id')}: {data.get('message')}")
+            node_id = str(data.get("node_id", ""))
+            message = str(data.get("message", ""))
+            self._worker.logline.emit(f"error at {node_id}: {message}")
+            self.error.emit(node_id, message)

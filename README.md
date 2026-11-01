@@ -53,14 +53,18 @@ root; `tests/conftest.py` and the test suite point `TESSDATA_PREFIX` there.
 .venv/bin/python -m flow.main
 ```
 
-1. **Pick region** — the portal asks permission once, then you drag a box over
-   the game. Regions are recorded in monitor pixels.
-2. Drag blocks from the left palette; wire the named ports.
-3. Select a block to edit its config on the right. A **Decide** block holds a
-   `decide(ctx)` function that must `return` one of its declared port names.
-4. Try **Dry run** first (OCR and decisions, no clicks).
-5. **Start** — a 3-second countdown lets you focus the game.
-6. **`F12`** stops the run from anywhere, even while the game has focus.
+1. **Pick region** — the portal asks permission, then you drag a box over the
+   game. Regions are recorded in monitor pixels.
+2. Click a block in the left palette to add it to the canvas.
+3. Drag from a node's **port dot** to another node to wire them.
+4. Select a block to edit its config on the right. A **Decide** block holds a
+   `decide(ctx)` function that must `return` one of the names in its `ports`
+   field.
+5. Watch the **monitor panel** for live OCR text while the flow is not running.
+6. Try **Dry run** first (OCR and decisions, no clicks).
+7. **Start** — a 3-second countdown lets you focus the game.
+8. **`Esc`** (app focused) or **`F12`** (anywhere) stops the run.
+9. **Save** / **Open** store and reload the flow as JSON under `flows/`.
 
 ## IMPORTANT: game rules
 
@@ -74,6 +78,10 @@ evade anti-cheat. Use it only where you are allowed to, and at your own risk.
   not possible on Wayland.
 - The game window must not move or resize: regions are monitor pixels.
 - Single monitor.
+- Portal approval is best-effort persistent; some compositors may still ask
+  again after a restart.
+- The region picker assumes a single monitor at the origin for display scaling;
+  non-100% fractional scaling may need a re-pick.
 - Text detection only; no template matching or timing bars.
 - The app does not raise the game window or detect focus.
 

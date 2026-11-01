@@ -21,3 +21,43 @@ def test_capture_crops():
     frame = np.arange(100 * 200 * 3, dtype=np.uint8).reshape(100, 200, 3)
     cap = PortalCapture(lambda: frame, MonitorInfo("m", 0, 0, 200, 100))
     assert cap.grab(Region("r", "n", 5, 6, 10, 20)).shape == (20, 10, 3)
+
+
+def test_select_options_ask_to_persist():
+    assert build_select_sources_options(None)["persist_mode"] == 2
+
+
+def test_capture_close_stops_pipeline():
+    class FakePipeline:
+        def __init__(self):
+            self.state = None
+
+        def set_state(self, state):
+            self.state = state
+
+    pipeline = FakePipeline()
+
+    def supplier():
+        raise RuntimeError("no frame")
+
+    supplier._pipeline = pipeline
+    PortalCapture(supplier, MonitorInfo("m", 0, 0, 10, 10)).close()
+    assert pipeline.state == 4
+
+
+def test_capture_rebuilds_once():
+    calls = {"n": 0}
+    state = {"ok": False}
+
+    def supplier():
+        if not state["ok"]:
+            raise RuntimeError("stale pipeline")
+        return np.zeros((10, 10, 3), dtype=np.uint8)
+
+    def rebuild():
+        state["ok"] = True
+        calls["n"] += 1
+
+    cap = PortalCapture(supplier, MonitorInfo("m", 0, 0, 10, 10), rebuild=rebuild)
+    assert cap.grab(Region("r", "n", 0, 0, 4, 4)).shape == (4, 4, 3)
+    assert calls["n"] == 1

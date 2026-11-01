@@ -2,6 +2,8 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+DEFAULT_CONFIG_PATH = "config.json"
+
 
 @dataclass
 class AppConfig:

@@ -5,6 +5,7 @@ from flow.app import theme
 from flow.engine.registry import BlockRegistry
 
 GROUPS = {
+    "start": "Source",
     "read_text": "Source",
     "wait": "Logic",
     "decide": "Logic",
@@ -51,6 +52,13 @@ class Palette(QWidget):
             item = QListWidgetItem(f"{spec.label}  —  {spec.description}")
             item.setData(0x0100, spec.type)
             self.lists[group].addItem(item)
+
+    def all_types(self) -> list[str]:
+        out: list[str] = []
+        for widget in self.lists.values():
+            for i in range(widget.count()):
+                out.append(widget.item(i).data(0x0100))
+        return out
 
     def _filter(self, text: str) -> None:
         text = text.lower()

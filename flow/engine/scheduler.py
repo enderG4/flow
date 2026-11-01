@@ -41,6 +41,13 @@ class Scheduler:
 
     def run(self) -> RunResult:
         errors = self.flow.validate()
+        for node in self.flow.nodes.values():
+            try:
+                spec = self.registry.get(node.type)
+            except KeyError:
+                errors.append(f"unknown block type {node.type!r}")
+                continue
+            errors.extend(f"{node.id}: {message}" for message in spec.validate(node, self.env))
         if errors:
             return RunResult("error", 0, error="; ".join(errors))
 

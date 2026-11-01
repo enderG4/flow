@@ -5,3 +5,4 @@ pytesseract
 PySide6
 evdev
 dbus-python
+# System packages (not pip): PyGObject + GStreamer pipewire plugin, tesseract.

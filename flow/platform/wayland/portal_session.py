@@ -7,7 +7,7 @@ CURSOR_EMBEDDED = 2
 
 
 def build_select_sources_options(restore_token: str | None) -> dict:
-    options: dict = {"types": MONITOR, "multiple": False, "cursor_mode": CURSOR_HIDDEN}
+    options: dict = {"types": MONITOR, "multiple": False, "cursor_mode": CURSOR_HIDDEN, "persist_mode": 2}
     if restore_token:
         options["restore_token"] = restore_token
     return options
@@ -80,10 +80,19 @@ class PortalSession:
             handle="flow_session",
         )
         session_handle = results["session_handle"]
+        options = {}
+        for key, value in build_select_sources_options(self.restore_token).items():
+            if isinstance(value, bool):
+                options[key] = dbus.Boolean(value)
+            elif isinstance(value, int):
+                options[key] = dbus.UInt32(value)
+            else:
+                options[key] = dbus.String(value)
+        options["handle_token"] = dbus.String("flow_sources")
         call(
             "SelectSources",
             session_handle,
-            dbus.Dictionary({"handle_token": dbus.String("flow_sources")}, signature="sv"),
+            dbus.Dictionary(options, signature="sv"),
             handle="flow_sources",
         )
         _, start_results = call(

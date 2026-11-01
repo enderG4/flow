@@ -1,7 +1,7 @@
 import os
 import sys
 
-from flow.persistence.config import AppConfig
+from flow.persistence.config import DEFAULT_CONFIG_PATH, AppConfig, save_config
 from flow.platform.base import CaptureBackend, InputBackend
 
 
@@ -27,7 +27,24 @@ def create_platform(
 
         session = PortalSession(config.portal_restore_token if config else None)
         stream = session.ensure()
-        supplier = make_gst_frame_supplier(stream.node_id, stream.fd)
-        return PortalCapture(supplier, stream.monitor), UinputBackend(stream.monitor)
+        if config is not None and stream.restore_token and config.portal_restore_token != stream.restore_token:
+            config.portal_restore_token = stream.restore_token
+            try:
+                save_config(config, DEFAULT_CONFIG_PATH)
+            except OSError:
+                pass
+        holder: dict = {}
+
+        def supplier() -> object:
+            return holder["fn"]()
+
+        capture = PortalCapture(supplier, stream.monitor)
+
+        def rebuild() -> None:
+            holder["fn"] = make_gst_frame_supplier(stream.node_id, stream.fd)
+
+        rebuild()
+        capture.rebuild = rebuild
+        return capture, UinputBackend(stream.monitor)
 
     raise NotImplementedError(f"platform {name!r} is not implemented yet")

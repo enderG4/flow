@@ -5,6 +5,15 @@ from flow.app.canvas.edge_item import EdgeItem
 from flow.app.canvas.node_item import NodeItem
 from flow.engine.graph import Edge, Flow, MonitorInfo, Node
 
+def find_port_at(scene: "CanvasScene", pos, radius: float = 9.0):
+    for item in scene.node_items.values():
+        for port in item.ports:
+            anchor = item.port_anchor(port)
+            if (anchor.x() - pos.x()) ** 2 + (anchor.y() - pos.y()) ** 2 <= radius * radius:
+                return item, port
+    return None
+
+
 DEFAULT_PORTS = {
     "start": ["out", "error"],
     "read_text": ["out", "error"],
@@ -40,6 +49,17 @@ class CanvasScene(QGraphicsScene):
         src.edges.append(edge)
         dst.edges.append(edge)
         return edge
+
+    def set_node_error(self, node_id: str, has_error: bool) -> None:
+        item = self.node_items.get(node_id)
+        if item is not None:
+            item.error = has_error
+            item.update()
+
+    def clear_errors(self) -> None:
+        for item in self.node_items.values():
+            item.error = False
+            item.update()
 
     def remove_node(self, node: NodeItem) -> None:
         for edge in list(node.edges):

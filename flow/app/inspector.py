@@ -24,6 +24,7 @@ PRESETS = ["auto", "single-line", "block", "light-on-dark"]
 
 class Inspector(QWidget):
     changed = Signal(str, dict)
+    ports_changed = Signal(str, list)
 
     def __init__(self, registry: BlockRegistry) -> None:
         super().__init__()
@@ -59,6 +60,13 @@ class Inspector(QWidget):
         if node is None:
             return
         self._title.setText(f"{node.type.upper()} · {node.id}")
+        if node.type == "decide":
+            ports = QLineEdit(", ".join(node.ports))
+            ports.textChanged.connect(
+                lambda v: self.ports_changed.emit(node.id, [p.strip() for p in v.split(",") if p.strip()])
+            )
+            self._widgets["ports"] = ports
+            self._form.addRow(QLabel("ports"), ports)
         for key, value in node.config.items():
             widget = self._make_widget(key, value)
             self._widgets[key] = widget

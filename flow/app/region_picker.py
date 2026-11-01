@@ -1,7 +1,10 @@
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QGuiApplication, QPixmap
-from PySide6.QtWidgets import QRubberBand, QWidget
+from PySide6.QtGui import QImage, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QRubberBand, QWidget
 
+import numpy as np
+
+from flow.app.region_math import overlay_to_region
 from flow.platform.base import CaptureBackend
 from flow.regions.model import Region
 
@@ -11,25 +14,21 @@ def overlay_rect(x0: int, y0: int, x1: int, y1: int) -> tuple[int, int, int, int
 
 
 class _Overlay(QWidget):
-    def __init__(self, pixmap: QPixmap, pick_point: bool) -> None:
+    def __init__(self, pixmap: QPixmap, monitor, pick_point: bool) -> None:
         super().__init__()
         self.pick_point = pick_point
+        self.monitor = monitor
         self.result: tuple[int, int, int, int] | None = None
         self._origin = QPoint()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setCursor(Qt.CrossCursor)
-        self._label = None
         self._pixmap = pixmap
-        screen = QGuiApplication.primaryScreen()
-        self._geometry = screen.geometry() if screen else QRect(0, 0, pixmap.width(), pixmap.height())
-        self.setGeometry(self._geometry)
+        self.setGeometry(monitor.x, monitor.y, monitor.width, monitor.height)
         self._rubber = QRubberBand(QRubberBand.Rectangle, self)
 
     def paintEvent(self, event) -> None:
-        from PySide6.QtGui import QPainter
-
         painter = QPainter(self)
-        painter.drawPixmap(0, 0, self._pixmap)
+        painter.drawPixmap(self.rect(), self._pixmap)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
@@ -39,19 +38,18 @@ class _Overlay(QWidget):
 
     def mouseMoveEvent(self, event) -> None:
         if self._rubber.isVisible():
-            self._rubber.setGeometry(
-                QRect(self._origin, event.position().toPoint()).normalized()
-            )
+            self._rubber.setGeometry(QRect(self._origin, event.position().toPoint()).normalized())
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() != Qt.LeftButton:
             return
         p = event.position().toPoint()
-        x, y, w, h = overlay_rect(self._origin.x(), self._origin.y(), p.x(), p.y())
         if self.pick_point:
             self.result = (p.x(), p.y(), 0, 0)
-        elif w > 2 and h > 2:
-            self.result = (x, y, w, h)
+        else:
+            x, y, w, h = overlay_rect(self._origin.x(), self._origin.y(), p.x(), p.y())
+            if w > 2 and h > 2:
+                self.result = (x, y, w, h)
         self.close()
 
     def keyPressEvent(self, event) -> None:
@@ -66,35 +64,33 @@ class RegionPicker(QWidget):
         self.capture = capture
 
     def _snapshot(self) -> QPixmap:
-        from PySide6.QtGui import QImage
-
-        import numpy as np
-
         monitor = self.capture.monitor()
-        frame = self.capture.grab(
-            Region("full", "full", monitor.x, monitor.y, monitor.width, monitor.height)
-        )
+        frame = self.capture.grab(Region("full", "full", 0, 0, monitor.width, monitor.height))
         rgb = np.ascontiguousarray(frame[:, :, ::-1])
         h, w, _ = rgb.shape
         image = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
         return QPixmap.fromImage(image)
 
     def _run(self, pick_point: bool):
-        overlay = _Overlay(self._snapshot(), pick_point)
-        overlay.showFullScreen()
+        monitor = self.capture.monitor()
+        overlay = _Overlay(self._snapshot(), monitor, pick_point)
+        overlay.show()
+        overlay.setGeometry(monitor.x, monitor.y, monitor.width, monitor.height)
+        overlay.raise_()
         while overlay.isVisible():
-            from PySide6.QtWidgets import QApplication
-
             QApplication.processEvents()
-        return overlay.result
+        return overlay.result, overlay.width(), overlay.height(), monitor
 
     def pick_region(self, parent=None) -> Region | None:
-        result = self._run(False)
+        result, ow, oh, monitor = self._run(False)
         if result is None:
             return None
-        x, y, w, h = result
-        return Region(f"r{abs(hash((x, y, w, h))) % 100000}", f"region {x},{y}", x, y, w, h)
+        return overlay_to_region(monitor, *result, ow, oh)
 
     def pick_point(self, parent=None) -> tuple[int, int] | None:
-        result = self._run(True)
-        return None if result is None else (result[0], result[1])
+        result, ow, oh, monitor = self._run(True)
+        if result is None:
+            return None
+        x = int(round(result[0] * monitor.width / ow)) if ow else result[0]
+        y = int(round(result[1] * monitor.height / oh)) if oh else result[1]
+        return x, y
