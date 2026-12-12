@@ -1,7 +1,7 @@
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from flow.engine.context import ExecutionContext
 from flow.engine.graph import Node
@@ -18,6 +18,8 @@ class BlockEnv:
     regions: dict[str, Region]
     dry_run: bool = False
     stop_flag: threading.Event = field(default_factory=threading.Event)
+    log: Callable[[str], None] = field(default=lambda message: None)
+    capture_hook: Callable[[str, Any], None] = field(default=lambda region_id, frame: None)
 
 
 class BlockSpec(ABC):

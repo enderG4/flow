@@ -36,5 +36,11 @@ class RecordingInput:
     def key(self, name: str) -> None:
         self.events.append(("key", 0, 0, name))
 
+    def key_down(self, name: str) -> None:
+        self.events.append(("key_down", 0, 0, name))
+
+    def key_up(self, name: str) -> None:
+        self.events.append(("key_up", 0, 0, name))
+
     def close(self) -> None:
         pass

@@ -24,6 +24,16 @@ def test_read_sets_context_text():
     assert "HELLO" in ctx.text.upper()
 
 
+def test_read_calls_capture_hook():
+    frame = render_text("HELLO WORLD")
+    env = env_for(frame)
+    seen: list[tuple[str, tuple]] = []
+    env.capture_hook = lambda region_id, img: seen.append((region_id, img.shape))
+    node = Node("n", "read_text", 0, 0, {"region": "r1", "preset": "single-line"}, ["out", "error"])
+    ReadTextBlock().run(node, ExecutionContext(), env)
+    assert seen == [("r1", frame.shape)]
+
+
 def test_capture_failure_raises():
     class Broken:
         def grab(self, region):

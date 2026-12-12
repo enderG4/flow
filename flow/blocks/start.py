@@ -9,4 +9,6 @@ class StartBlock(BlockSpec):
     description = "Entry point of the flow"
 
     def run(self, node: Node, ctx: ExecutionContext, env: BlockEnv | None) -> str | None:
+        if env is not None:
+            env.log("start")
         return "out"

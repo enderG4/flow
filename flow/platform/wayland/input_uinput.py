@@ -4,7 +4,11 @@ from evdev import AbsInfo, UInput
 from evdev import ecodes as e
 
 from flow.engine.graph import MonitorInfo
-from flow.platform.base import InputBackend
+from flow.platform.base import KEY_NAMES, InputBackend, resolve_key_name
+
+_KEY_CODES = {
+    name: getattr(e, f"KEY_{name}") for name in KEY_NAMES if hasattr(e, f"KEY_{name}")
+}
 
 
 def abs_coords(x: int, y: int, monitor: MonitorInfo) -> tuple[int, int]:
@@ -13,12 +17,20 @@ def abs_coords(x: int, y: int, monitor: MonitorInfo) -> tuple[int, int]:
     return gx, gy
 
 
+def key_code(name: str) -> int:
+    canonical = resolve_key_name(name)
+    code = _KEY_CODES.get(canonical)
+    if code is None:
+        raise ValueError(f"unknown key {name!r}")
+    return code
+
+
 class UinputBackend(InputBackend):
     def __init__(self, monitor: MonitorInfo) -> None:
         self.monitor = monitor
         self._uv = UInput(
             {
-                e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT],
+                e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, *_KEY_CODES.values()],
                 e.EV_ABS: [
                     (e.ABS_X, AbsInfo(0, 0, monitor.x + monitor.width - 1, 0, 0, 0)),
                     (e.ABS_Y, AbsInfo(0, 0, monitor.y + monitor.height - 1, 0, 0, 0)),
@@ -42,12 +54,17 @@ class UinputBackend(InputBackend):
         self._uv.write(e.EV_KEY, code, 0)
         self._uv.syn()
 
+    def key_down(self, name: str) -> None:
+        self._uv.write(e.EV_KEY, key_code(name), 1)
+        self._uv.syn()
+
+    def key_up(self, name: str) -> None:
+        self._uv.write(e.EV_KEY, key_code(name), 0)
+        self._uv.syn()
+
     def key(self, name: str) -> None:
-        code = getattr(e, f"KEY_{name.upper()}")
-        self._uv.write(e.EV_KEY, code, 1)
-        self._uv.syn()
-        self._uv.write(e.EV_KEY, code, 0)
-        self._uv.syn()
+        self.key_down(name)
+        self.key_up(name)
 
     def close(self) -> None:
         self._uv.close()

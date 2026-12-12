@@ -12,4 +12,6 @@ class ExitBlock(BlockSpec):
         return []
 
     def run(self, node: Node, ctx: ExecutionContext, env: BlockEnv | None) -> str | None:
+        if env is not None:
+            env.log("exit")
         return None

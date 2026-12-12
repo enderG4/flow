@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image
 
-PRESETS = ("auto", "single-line", "block", "light-on-dark")
+PRESETS = ("auto", "single-line", "block", "light-on-dark", "raw")
 
 
 def to_gray(img: np.ndarray) -> np.ndarray:
@@ -41,7 +41,9 @@ def preprocess(img: np.ndarray, preset: str = "auto") -> np.ndarray:
     gray = to_gray(img)
     h, w = gray.shape
     resample = getattr(Image, "Resampling", Image).BICUBIC
-    upscaled = np.array(Image.fromarray(gray).resize((w * 2, h * 2), resample))
+    upscaled = np.array(Image.fromarray(gray).resize((w * 3, h * 3), resample))
+    if preset == "raw":
+        return upscaled
     if preset == "light-on-dark":
         upscaled = 255 - upscaled
     threshold = otsu_threshold(upscaled)

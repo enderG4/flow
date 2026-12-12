@@ -72,6 +72,7 @@ class Scheduler:
                 return RunResult("error", steps, node.id, f"unknown block type {node.type!r}")
 
             ctx.step = steps
+            self._emit("active", {"node_id": node.id})
             try:
                 port = spec.run(node, ctx, self.env)
             except RunStopped:

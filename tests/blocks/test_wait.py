@@ -1,4 +1,7 @@
 import threading
+import time
+
+import pytest
 
 from flow.blocks.base import BlockEnv
 from flow.blocks.wait import WaitBlock
@@ -40,6 +43,23 @@ def test_empty_ocr_returns_timeout():
     assert WaitBlock().run(node, ExecutionContext(), env) == "timeout"
 
 
+def test_wait_logs_each_capture_and_text():
+    env, node = make(render_text("DIAMOND 3"))
+    logs: list[str] = []
+    env.log = logs.append
+    WaitBlock().run(node, ExecutionContext(), env)
+    assert any("DIAMOND" in line and "400x80" in line for line in logs)
+
+
+def test_wait_logs_timeout():
+    env, node = make(render_text(""))
+    node.config["timeout_ms"] = 20
+    logs: list[str] = []
+    env.log = logs.append
+    assert WaitBlock().run(node, ExecutionContext(), env) == "timeout"
+    assert any("timeout after" in line for line in logs)
+
+
 def test_regex_sets_matches():
     env, node = make(render_text("PRICE 500"))
     node.config.update(mode="regex", pattern=r"PRICE (\d+)")
@@ -57,3 +77,18 @@ def test_stop_interrupts_wait():
         assert False, "expected RunStopped"
     except RunStopped:
         pass
+
+
+def test_stop_wakes_long_interval():
+    stop = threading.Event()
+    env, node = make(render_text(""), stop=stop, interval=5000, timeout=60000)
+
+    def stopper():
+        time.sleep(0.05)
+        stop.set()
+
+    threading.Thread(target=stopper).start()
+    started = time.monotonic()
+    with pytest.raises(RunStopped):
+        WaitBlock().run(node, ExecutionContext(), env)
+    assert time.monotonic() - started < 1.0

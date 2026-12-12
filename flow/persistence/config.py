@@ -8,11 +8,15 @@ DEFAULT_CONFIG_PATH = "config.json"
 @dataclass
 class AppConfig:
     backend: str | None = None
-    capture: str = "portal"
+    capture: str = "auto"
     ocr_preset: str = "auto"
     psm: int | None = None
     kill_key: str = "F12"
+    run_key: str = "F5"
     portal_restore_token: str | None = None
+    debug: bool = False
+    monitor_ocr: bool = True
+    countdown_s: float = 3.0
 
 
 def load_config(path: Path) -> AppConfig:

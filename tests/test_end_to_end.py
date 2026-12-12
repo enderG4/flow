@@ -1,9 +1,13 @@
 import threading
 
+import numpy as np
+
 from flow.blocks.base import BlockEnv
 from flow.blocks.click import ClickBlock
 from flow.blocks.decide import DecideBlock
+from flow.blocks.decide_image import DecideImageBlock
 from flow.blocks.exit import ExitBlock
+from flow.blocks.key import KeyBlock
 from flow.blocks.read_text import ReadTextBlock
 from flow.blocks.start import StartBlock
 from flow.blocks.wait import WaitBlock
@@ -49,3 +53,49 @@ def test_read_decide_click_exit():
     res = Scheduler(flow, reg, env).run()
     assert res.status == "exited"
     assert inp.events == [("move", 10, 20, ""), ("click", 10, 20, "left")]
+
+
+def test_image_decide_drives_key_presses():
+    frame = np.zeros((40, 80, 3), dtype=np.uint8)
+    frame[10:20, 60:70] = 255
+    m = MonitorInfo("m", 0, 0, 80, 40)
+    reg = BlockRegistry()
+    for b in (StartBlock(), DecideImageBlock(), KeyBlock(), ExitBlock()):
+        reg.register(b)
+    code = (
+        "def decide(ctx, image):\n"
+        "    gray = image.mean(axis=2)\n"
+        "    _, x = np.unravel_index(np.argmax(gray), gray.shape)\n"
+        "    return 'right' if x >= image.shape[1] / 2 else 'left'\n"
+    )
+    nodes = {
+        "s": Node("s", "start", 0, 0, {}, ["out", "error"]),
+        "d": Node(
+            "d",
+            "decide_image",
+            0,
+            0,
+            {"region": "r1", "scale": 50, "code": code},
+            ["left", "right", "error"],
+        ),
+        "k": Node(
+            "k",
+            "key",
+            0,
+            0,
+            {"key": "d", "times": 2, "hold_ms": 0, "interval_ms": 0},
+            ["out", "error"],
+        ),
+        "e": Node("e", "exit", 0, 0, {}, []),
+    }
+    edges = [
+        Edge("s", "out", "d"),
+        Edge("d", "right", "k"),
+        Edge("k", "out", "e"),
+    ]
+    flow = Flow(1, "walk", m, {"r1": Region("r1", "screen", 0, 0, 80, 40)}, nodes, edges)
+    inp = RecordingInput()
+    env = BlockEnv(FakeCapture(frame, m), inp, flow.regions, stop_flag=threading.Event())
+    res = Scheduler(flow, reg, env).run()
+    assert res.status == "exited"
+    assert inp.events == [("key_down", 0, 0, "d"), ("key_up", 0, 0, "d")] * 2

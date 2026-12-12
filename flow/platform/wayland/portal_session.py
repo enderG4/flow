@@ -1,9 +1,24 @@
+import uuid
 from dataclasses import dataclass
 
 MONITOR = 1
 WINDOW = 2
 CURSOR_HIDDEN = 1
 CURSOR_EMBEDDED = 2
+
+PORTAL_BUS = "org.freedesktop.portal.Desktop"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+SCREENCAST_IFACE = "org.freedesktop.portal.ScreenCast"
+REQUEST_IFACE = "org.freedesktop.portal.Request"
+REQUEST_TIMEOUT_S = 300
+
+
+def new_token(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def build_create_session_options(handle_token: str, session_handle_token: str) -> dict:
+    return {"handle_token": handle_token, "session_handle_token": session_handle_token}
 
 
 def build_select_sources_options(restore_token: str | None) -> dict:
@@ -21,6 +36,20 @@ def stream_props_to_monitor(name: str, props: dict):
     return MonitorInfo(name, int(pos[0]), int(pos[1]), int(size[0]), int(size[1]))
 
 
+def dbus_options(options: dict):
+    import dbus
+
+    converted = {}
+    for key, value in options.items():
+        if isinstance(value, bool):
+            converted[key] = dbus.Boolean(value)
+        elif isinstance(value, int):
+            converted[key] = dbus.UInt32(value)
+        else:
+            converted[key] = dbus.String(str(value))
+    return dbus.Dictionary(converted, signature="sv")
+
+
 @dataclass
 class PortalStream:
     node_id: int
@@ -30,11 +59,12 @@ class PortalStream:
 
 
 class PortalSession:
-    """Live XDG portal ScreenCast session. Verified manually, not unit-tested."""
+    """Live XDG portal ScreenCast session. Live paths are verified by smoke test."""
 
     def __init__(self, restore_token: str | None = None) -> None:
         self.restore_token = restore_token
         self._stream: PortalStream | None = None
+        self._bus = None
 
     def ensure(self) -> PortalStream:
         if self._stream is not None:
@@ -45,13 +75,14 @@ class PortalSession:
         from gi.repository import GLib
 
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-        bus = dbus.SessionBus()
-        portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
-        screencast = dbus.Interface(portal, "org.freedesktop.portal.ScreenCast")
+        self._bus = bus = dbus.SessionBus()
+        portal = bus.get_object(PORTAL_BUS, PORTAL_PATH)
+        screencast = dbus.Interface(portal, SCREENCAST_IFACE)
         sender = bus.get_unique_name().lstrip(":").replace(".", "_")
 
-        def call(method: str, *args, handle: str):
-            request_path = f"/org/freedesktop/portal/desktop/request/{sender}/{handle}"
+        def call(method: str, *args, options: dict) -> dict:
+            handle_token = options.setdefault("handle_token", new_token(method.lower()))
+            predicted = f"{PORTAL_PATH}/request/{sender}/{handle_token}"
             loop = GLib.MainLoop()
             result: dict = {}
 
@@ -60,47 +91,48 @@ class PortalSession:
                 result["results"] = results
                 loop.quit()
 
-            bus.add_signal_receiver(
+            match = bus.add_signal_receiver(
                 on_response,
                 signal_name="Response",
-                dbus_interface="org.freedesktop.portal.Request",
-                path=request_path,
+                dbus_interface=REQUEST_IFACE,
+                path=predicted,
             )
-            getattr(screencast, method)(*args, handle_token=dbus.String(handle), **{})
-            GLib.timeout_add_seconds(120, lambda: (loop.quit(), False)[1])
-            loop.run()
-            bus.remove_signal_receiver(on_response, signal_name="Response")
-            if result.get("response") != 0:
-                raise RuntimeError(f"portal {method} failed with response {result.get('response')}")
-            return request_path, result.get("results", {})
+            timeout_id = GLib.timeout_add_seconds(REQUEST_TIMEOUT_S, lambda: (loop.quit(), False)[1])
+            try:
+                request_path = getattr(screencast, method)(*args, dbus_options(options))
+                if str(request_path) != predicted:
+                    match.remove()
+                    match = bus.add_signal_receiver(
+                        on_response,
+                        signal_name="Response",
+                        dbus_interface=REQUEST_IFACE,
+                        path=str(request_path),
+                    )
+                loop.run()
+            finally:
+                GLib.source_remove(timeout_id)
+                match.remove()
+            if "response" not in result:
+                raise RuntimeError(f"portal {method} timed out after {REQUEST_TIMEOUT_S}s")
+            if result["response"] != 0:
+                raise RuntimeError(f"portal {method} failed with response {result['response']}")
+            return result.get("results", {})
 
-        _, results = call(
+        results = call(
             "CreateSession",
-            dbus.Dictionary({"handle_token": dbus.String("flow_session")}, signature="sv"),
-            handle="flow_session",
+            options=build_create_session_options(new_token("create"), new_token("session")),
         )
-        session_handle = results["session_handle"]
-        options = {}
-        for key, value in build_select_sources_options(self.restore_token).items():
-            if isinstance(value, bool):
-                options[key] = dbus.Boolean(value)
-            elif isinstance(value, int):
-                options[key] = dbus.UInt32(value)
-            else:
-                options[key] = dbus.String(value)
-        options["handle_token"] = dbus.String("flow_sources")
-        call(
-            "SelectSources",
-            session_handle,
-            dbus.Dictionary(options, signature="sv"),
-            handle="flow_sources",
-        )
-        _, start_results = call(
+        session_handle = dbus.ObjectPath(results["session_handle"])
+
+        select_options = build_select_sources_options(self.restore_token)
+        select_options["handle_token"] = new_token("sources")
+        call("SelectSources", session_handle, options=select_options)
+
+        start_results = call(
             "Start",
             session_handle,
             "",
-            dbus.Dictionary({"handle_token": dbus.String("flow_start")}, signature="sv"),
-            handle="flow_start",
+            options={"handle_token": new_token("start")},
         )
         streams = start_results.get("streams", [])
         if not streams:
@@ -112,14 +144,8 @@ class PortalSession:
             token = str(start_results["restore_token"])
         self.restore_token = token or self.restore_token
 
-        remote = dbus.Interface(portal, "org.freedesktop.portal.ScreenCast")
-        fd_obj = remote.OpenPipeWireRemote(session_handle, dbus.Dictionary({}, signature="sv"))
+        fd_obj = screencast.OpenPipeWireRemote(session_handle, dbus_options({}))
         fd = fd_obj.take() if hasattr(fd_obj, "take") else int(fd_obj)
 
-        from flow.engine.graph import MonitorInfo
-
-        size = props.get("size", (0, 0))
-        position = props.get("position", (0, 0))
-        monitor = MonitorInfo("portal", int(position[0]), int(position[1]), int(size[0]), int(size[1]))
-        self._stream = PortalStream(int(node_id), monitor, fd, token)
+        self._stream = PortalStream(int(node_id), stream_props_to_monitor("portal", props), fd, token)
         return self._stream

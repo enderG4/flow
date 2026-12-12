@@ -17,6 +17,8 @@ QMainWindow, QSplitter {{ background: {BG}; }}
 QFrame#TopBar {{ background: {PANEL_ALT}; border-bottom: 1px solid {BORDER}; }}
 QLabel#Title {{ color: {ACCENT}; font-family: {MONO_FONT}; font-weight: 600; }}
 QLabel#Status {{ color: {MUTED}; font-family: {MONO_FONT}; font-size: 11px; }}
+QLabel#CanvasHint {{ color: {MUTED}; background: {PANEL}; border-bottom: 1px solid {BORDER};
+                     padding: 4px 10px; font-family: {MONO_FONT}; font-size: 10px; }}
 QPushButton {{ background: {PANEL}; border: 1px solid {BORDER_STRONG}; border-radius: 3px;
                padding: 4px 10px; color: {TEXT}; }}
 QPushButton:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}

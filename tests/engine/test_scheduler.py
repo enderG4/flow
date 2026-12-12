@@ -99,3 +99,12 @@ def test_step_limit():
     )
     res = Scheduler(flow, reg, env, max_steps=5).run()
     assert res.status == "step_limit" and res.steps == 5
+
+
+def test_emits_active_before_each_step():
+    flow, reg, env = build(["start", "exit"], [Edge("n0", "out", "n1")])
+    events = []
+    res = Scheduler(flow, reg, env, on_event=lambda e, d: events.append((e, d))).run()
+    assert res.status == "exited"
+    assert events[0][0] == "active" and events[0][1]["node_id"] == "n0"
+    assert any(e == "active" and d["node_id"] == "n1" for e, d in events)

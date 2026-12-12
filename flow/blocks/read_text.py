@@ -2,6 +2,7 @@ import time
 
 from flow.blocks.base import BlockEnv, BlockSpec
 from flow.engine.context import ExecutionContext
+from flow.engine.errors import RunStopped
 from flow.engine.graph import Node
 from flow.platform.retry import grab_with_retry
 from flow.vision.ocr import OcrOptions, read
@@ -23,9 +24,16 @@ class ReadTextBlock(BlockSpec):
 
     def run(self, node: Node, ctx: ExecutionContext, env: BlockEnv) -> str | None:
         region = env.regions[node.config["region"]]
+        if env.stop_flag.is_set():
+            raise RunStopped()
+        env.log(f"capture {region.id} {region.w}x{region.h} at {region.x},{region.y}")
         img = grab_with_retry(env.capture, region)
+        env.capture_hook(region.id, img)
         opts = OcrOptions(preset=node.config.get("preset", "auto"), psm=node.config.get("psm"))
         ctx.text = read(img, opts)
+        if env.stop_flag.is_set():
+            raise RunStopped()
+        env.log(f"ocr {region.id}: {ctx.text!r}")
         ctx.region = region
         ctx.timestamp = time.time()
         return "out"

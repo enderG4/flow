@@ -7,6 +7,7 @@ from flow.engine.scheduler import Scheduler
 
 
 class _Worker(QThread):
+    active = Signal(str)
     step = Signal(str, str, str)
     logline = Signal(str)
     done = Signal(object)
@@ -20,6 +21,7 @@ class _Worker(QThread):
 
 
 class RunController(QObject):
+    active = Signal(str)
     step = Signal(str, str, str)
     log = Signal(str)
     finished = Signal(object)
@@ -48,6 +50,7 @@ class RunController(QObject):
         self.env = env
         scheduler = Scheduler(flow, registry, env, max_steps=max_steps, on_event=self._on_event)
         worker = _Worker(scheduler)
+        worker.active.connect(self.active)
         worker.step.connect(self.step)
         worker.logline.connect(self.log)
         worker.done.connect(self.finished, Qt.DirectConnection)
@@ -76,7 +79,9 @@ class RunController(QObject):
         return not worker.isRunning()
 
     def _on_event(self, event: str, data: dict) -> None:
-        if event == "step":
+        if event == "active":
+            self._worker.active.emit(str(data.get("node_id", "")))
+        elif event == "step":
             self._worker.step.emit(data.get("node_id", ""), str(data.get("port", "")), data.get("text", ""))
         elif event == "error":
             node_id = str(data.get("node_id", ""))

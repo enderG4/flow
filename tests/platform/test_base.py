@@ -19,3 +19,10 @@ def test_fakes_record():
     inp = RecordingInput()
     inp.click(3, 4, "left")
     assert inp.events == [("click", 3, 4, "left")]
+
+
+def test_recording_input_records_key_hold():
+    inp = RecordingInput()
+    inp.key_down("w")
+    inp.key_up("w")
+    assert inp.events == [("key_down", 0, 0, "w"), ("key_up", 0, 0, "w")]

@@ -70,7 +70,11 @@ class WaitBlock(BlockSpec):
             if env.stop_flag.is_set():
                 raise RunStopped()
             img = grab_with_retry(env.capture, region)
+            env.capture_hook(region.id, img)
             text = read(img, opts)
+            env.log(f"wait {region.id} {region.w}x{region.h} @ {region.x},{region.y}: {text!r}")
+            if env.stop_flag.is_set():
+                raise RunStopped()
             matched, groups = self._match(text, cfg)
             if matched:
                 ctx.text = text
@@ -78,6 +82,8 @@ class WaitBlock(BlockSpec):
                 ctx.timestamp = time.time()
                 ctx.matches = groups
                 return "matched"
-            time.sleep(interval)
+            if env.stop_flag.wait(interval):
+                raise RunStopped()
 
+        env.log(f"wait {region.id}: timeout after {cfg.get('timeout_ms', 30000)}ms")
         return "timeout"

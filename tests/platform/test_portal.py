@@ -2,8 +2,24 @@ import numpy as np
 
 from flow.engine.graph import MonitorInfo
 from flow.platform.wayland.capture_portal import PortalCapture
-from flow.platform.wayland.portal_session import build_select_sources_options, stream_props_to_monitor
+from flow.platform.wayland.portal_session import (
+    build_create_session_options,
+    build_select_sources_options,
+    new_token,
+    stream_props_to_monitor,
+)
 from flow.regions.model import Region
+
+
+def test_create_session_options_include_session_handle_token():
+    opts = build_create_session_options("h1", "s1")
+    assert opts == {"handle_token": "h1", "session_handle_token": "s1"}
+
+
+def test_tokens_are_unique_and_path_safe():
+    first, second = new_token("flow"), new_token("flow")
+    assert first != second
+    assert first.replace("_", "").isalnum()
 
 
 def test_select_options_include_token_only_when_set():

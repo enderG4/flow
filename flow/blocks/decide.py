@@ -1,25 +1,8 @@
-import builtins
-import math
-import re
-import time
-
 from flow.blocks.base import BlockEnv, BlockSpec
+from flow.blocks.sandbox import build_namespace
 from flow.engine.context import ExecutionContext
 from flow.engine.errors import BlockError
 from flow.engine.graph import Node
-
-_ALLOWED_BUILTINS = (
-    "len", "str", "int", "float", "bool", "list", "dict", "tuple", "set",
-    "min", "max", "sum", "any", "all", "abs", "round", "sorted",
-    "enumerate", "range", "isinstance", "print", "True", "False", "None",
-)
-
-
-def _namespace(code: str) -> dict:
-    safe = {name: getattr(builtins, name) for name in _ALLOWED_BUILTINS if hasattr(builtins, name)}
-    ns: dict = {"__builtins__": safe, "re": re, "math": math, "time": time}
-    exec(compile(code, "<decide>", "exec"), ns, ns)
-    return ns
 
 
 class DecideBlock(BlockSpec):
@@ -38,19 +21,19 @@ class DecideBlock(BlockSpec):
         if "error" not in node.ports:
             errors.append("decide must declare an 'error' port")
         try:
-            ns = _namespace(node.config.get("code", ""))
+            namespace = build_namespace(node.config.get("code", ""))
         except Exception as exc:
             return errors + [f"code does not compile: {exc}"]
-        if not callable(ns.get("decide")):
+        if not callable(namespace.get("decide")):
             errors.append("code must define a callable decide(ctx)")
         return errors
 
     def run(self, node: Node, ctx: ExecutionContext, env: BlockEnv | None) -> str | None:
         try:
-            ns = _namespace(node.config.get("code", ""))
+            namespace = build_namespace(node.config.get("code", ""))
         except Exception as exc:
             raise BlockError(f"decide failed to compile: {exc}") from exc
-        func = ns.get("decide")
+        func = namespace.get("decide")
         if not callable(func):
             raise BlockError("decide is not callable")
         try:
@@ -61,4 +44,6 @@ class DecideBlock(BlockSpec):
             raise BlockError(f"decide must return a port name, got {type(result).__name__}")
         if result not in node.ports:
             raise BlockError(f"decide returned undeclared port {result!r}")
+        if env is not None:
+            env.log(f"decide {node.id}: {ctx.text!r} -> {result!r}")
         return result

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=flow
+Comment=Visual flow automation for repetitive Roblox tasks
+Exec=flow
+Icon=flow
+Terminal=false
+Categories=Utility;
